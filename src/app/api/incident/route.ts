@@ -16,10 +16,16 @@ export async function POST(req: NextRequest) {
     
     // --- CASCADEFLOW ROUTING SIMULATION ---
     // (Since the cascadeflow package had API changes, we implement the logic directly to ensure stability)
-    const isComplex = message.length > 300 || message.toLowerCase().includes('database') || message.toLowerCase().includes('timeout') || message.toLowerCase().includes('crash');
-    const route = isComplex ? 'complex' : 'fast';
-    const modelName = isComplex ? 'llama-3.3-70b-versatile' : 'llama-3.1-8b-instant';
-    const costEstimate = isComplex ? "$0.0059" : "$0.0001";
+    const msgLower = message.toLowerCase();
+    const isRedis = msgLower.includes('redis') || msgLower.includes('oom');
+    const isPostgres = msgLower.includes('pgsql') || msgLower.includes('postgres') || msgLower.includes('pool');
+    const isDdos = msgLower.includes('ddos') || msgLower.includes('attack') || msgLower.includes('traffic');
+    const isAuth = msgLower.includes('jwt') || msgLower.includes('sig_fail') || msgLower.includes('jwks');
+    
+    const isComplex = message.length > 300 || isRedis || isPostgres || isDdos || isAuth;
+    const route = isDdos ? 'emergency' : isComplex ? 'complex' : 'fast';
+    const modelName = isDdos || isPostgres ? 'llama-3.3-70b-versatile' : isComplex ? 'llama-3.3-70b-versatile' : 'llama-3.1-8b-instant';
+    const costEstimate = route === 'emergency' ? "$0.0085" : route === 'complex' ? "$0.0059" : "$0.0001";
     const model = groq(modelName);
 
     // --- HINDSIGHT MEMORY RETRIEVAL ---
@@ -36,7 +42,23 @@ export async function POST(req: NextRequest) {
       }
     } else {
       // Fallback mock memories if no Hindsight key yet, to preserve demo wow-factor
-      if (isComplex) {
+      if (isRedis) {
+        memories = [
+          { id: "INC-204", issue: "Redis Cache out of memory timeout in eu-west-1", resolution: "aws elasticache reboot-cache-cluster --cache-cluster-id prod-redis-eu-west-1", date: "Last Month" }
+        ];
+      } else if (isPostgres) {
+        memories = [
+          { id: "INC-112", issue: "Postgres database pool exhaustion under heavy load", resolution: "pg_ctl restart -D /var/lib/postgresql/data -m fast && psql -c \"ALTER SYSTEM SET max_connections = 1000; SELECT pg_reload_conf();\"", date: "2 Weeks Ago" }
+        ];
+      } else if (isDdos) {
+        memories = [
+          { id: "INC-097", issue: "DDoS traffic flood targeting checkout routes causing crash", resolution: "aws waf update-ip-set --name BlocklistIPs --scope REGIONAL --id ddos-blocklist --updates \"[{\\\"Action\\\":\\\"INSERT\\\",\\\"IPSetDescriptor\\\":{\\\"Type\\\":\\\"IPV4\\\",\\\"Value\\\":\\\"198.51.100.0/24\\\"}}]\"", date: "3 Weeks Ago" }
+        ];
+      } else if (isAuth) {
+        memories = [
+          { id: "INC-055", issue: "JWKS public key signature verification failures blocking requests", resolution: "curl -X POST http://jwks-sync-service/reload -H \"Authorization: Bearer $(aws secretsmanager get-secret-value --secret-id jwt-keystore --query SecretString --output text)\"", date: "1 Month Ago" }
+        ];
+      } else if (isComplex) {
         memories = [
           { id: "INC-204", issue: "Database connection timeout in eu-west-1", resolution: "Restarted Redis cluster using: aws elasticache reboot-cache-cluster --cache-cluster-id prod-redis-eu-west-1", date: "Last Month" },
           { id: "INC-188", issue: "High API latency on checkout service", resolution: "Reverted PR #442.", date: "2 Months Ago" }
